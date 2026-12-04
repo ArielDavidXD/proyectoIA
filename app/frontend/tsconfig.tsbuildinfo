@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/theme.ts","./src/types.ts","./src/components/ndcgscalculator.tsx","./src/components/recommendationcard.tsx","./src/components/ui.tsx","./src/sections/home.tsx","./src/sections/howitworks.tsx","./src/sections/lab.tsx","./src/sections/results.tsx","./src/sections/tryit.tsx"],"version":"5.9.3"}

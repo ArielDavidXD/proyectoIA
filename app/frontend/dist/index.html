@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#FAF9F6" />
+    <meta
+      name="description"
+      content="Proyecto de curso: recomendación a usuarios nuevos con MovieLens 100K. Explicación, demostración y resultados de cuatro métodos."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>Recomendación en arranque en frío · MovieLens 100K</title>
+    <script>
+      // Aplica el tema antes del primer render para evitar un destello claro.
+      try {
+        const preference = localStorage.getItem('recsys-theme')
+        const dark = preference
+          ? preference === 'dark'
+          : window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', dark)
+      } catch (_) {
+        // Sin acceso a localStorage se respeta solo la preferencia del sistema.
+      }
+    </script>
+    <script type="module" crossorigin src="./assets/index-ZP1UOkHk.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CRqymSQ1.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

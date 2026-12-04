@@ -1,0 +1,36 @@
+# Configuración del experimento. Todos los valores son los declarados en el informe.
+dataset:
+  source_url: https://grouplens.org/datasets/movielens/100k/
+  local_dir: ml-100k/ml-100k
+  artifact_dir: app/backend/artifacts/movielens100k
+
+protocol:
+  seeds: [11, 29, 47]
+  default_seed: 11
+  k_values: [1, 5, 10, 20]
+  n_recommendations: 10
+  split: [0.70, 0.10, 0.20]
+  min_ratings: 30
+  relevant_threshold: 4
+  wilcoxon_alpha: 0.0125  # 0.05 / 4 comparaciones (Bonferroni)
+
+hyperparameters:
+  popularity:
+    m: [5, 10, 20, 40]                     # confianza de la media bayesiana
+  content:
+    C: [0.1, 1.0, 10.0]                    # regularización de regresión logística
+    max_iter: 2000
+    training_reveal_seed: 7                # semilla fija para simular k en entrenamiento
+  knn:
+    neighbors: [1, 3, 5, 10, 20]           # V vecinos del historial más similares
+    m: 20                                  # respaldo bayesiano cuando no hay vecinos
+  svd:
+    factors: [10, 20, 40]
+    regularization: [1.0, 5.0, 10.0]
+    random_state: 11
+  demographic:                              # extensión §3.5.5 (H3)
+    ks: [0, 1]                              # k en los que se evalúa
+    m: [5, 10, 20, 40]                      # confianza de la media bayesiana
+
+api:
+  default_history_seed: 11

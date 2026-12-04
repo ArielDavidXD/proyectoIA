@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased dark:bg-night dark:text-parchment;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
+  }
+
+  ::selection {
+    @apply bg-brand/15 text-ink dark:text-parchment;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-canvas dark:ring-brand-light dark:ring-offset-night;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-serif font-normal tracking-tight;
+  }
+}
+
+@layer components {
+  .surface {
+    @apply rounded-2xl border border-hairline bg-white/70 dark:border-hairline-dark dark:bg-white/[0.03];
+  }
+
+  .hairline {
+    @apply border-hairline dark:border-hairline-dark;
+  }
+
+  .muted {
+    @apply text-subtle dark:text-subtle-dark;
+  }
+
+  .tag {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-hairline px-2.5 py-1 text-xs font-medium text-subtle dark:border-hairline-dark dark:text-subtle-dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

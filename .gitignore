@@ -1,0 +1,17 @@
+# MovieLens original: GroupLens no permite redistribuirlo.
+ml-100k.zip
+ml-100k/ml-100k/u.*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Node
+app/frontend/node_modules/
+npm-debug.log*
+
+# SO
+.DS_Store
+Thumbs.db

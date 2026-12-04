@@ -1,0 +1,30 @@
+{
+  "source_url": "https://grouplens.org/datasets/movielens/100k/",
+  "n_ratings": 100000,
+  "n_users": 943,
+  "n_movies": 1682,
+  "density": 0.06304669364224531,
+  "processed_on": "2026-11-30",
+  "genres": [
+    "desconocido",
+    "accion",
+    "aventura",
+    "animacion",
+    "infantil",
+    "comedia",
+    "crimen",
+    "documental",
+    "drama",
+    "fantasia",
+    "cine_negro",
+    "terror",
+    "musical",
+    "misterio",
+    "romance",
+    "ciencia_ficcion",
+    "thriller",
+    "guerra",
+    "western"
+  ],
+  "license_note": "Artefactos derivados de MovieLens 100K (GroupLens). Los archivos u.* originales no se redistribuyen. Citar Harper y Konstan (2015)."
+}
