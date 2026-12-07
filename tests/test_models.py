@@ -1,13 +1,12 @@
-"""Pruebas pequeñas de los cinco métodos y de la interfaz Recommender."""
+"""Pruebas pequeñas de los cuatro métodos y de la interfaz Recommender."""
 import numpy as np
 import pytest
 from scipy import sparse
 
 from src.data_loader import TrainingContext
-from src.models import (ContentRecommender, DemographicRecommender,
-                        HybridRecommender, ItemKNN, Popularity, SVDRecommender)
+from src.models import (DemographicRecommender, HybridRecommender, Popularity,
+                        SVDRecommender)
 from src.models.base import Recommender
-from src.models.content import FEATURE_NAMES
 
 
 def tiny_context() -> TrainingContext:
@@ -30,9 +29,15 @@ def tiny_context() -> TrainingContext:
 
 
 def test_todos_implementan_la_interfaz():
-    for cls in (Popularity, ContentRecommender, ItemKNN, SVDRecommender,
-                DemographicRecommender):
+    for cls in (Popularity, SVDRecommender, DemographicRecommender,
+                HybridRecommender):
         assert issubclass(cls, Recommender)
+
+
+def test_metodos_retirados_no_se_exportan():
+    import src.models as models
+    assert "ContentRecommender" not in models.__all__
+    assert "ItemKNN" not in models.__all__
 
 
 def test_popularidad_media_bayesiana():
@@ -45,28 +50,6 @@ def test_popularidad_media_bayesiana():
     recs = model.recommend([(0, 5.0)], n=2, explain=True)
     assert len(recs) == 2 and all(r.movie_index != 0 for r in recs)
     assert "v/(v+m)" in recs[0].debug["sustitucion"]
-
-
-def test_contenido_usa_43_rasgos_y_excluye_nota_propia():
-    assert len(FEATURE_NAMES) == 43
-    ctx = tiny_context()
-    model = ContentRecommender()
-    model.fit(ctx, k=1, C=1.0, max_iter=50, seed=7)
-    recs = model.recommend([(0, 5.0)], n=2, explain=True)
-    assert len(recs) == 2
-    assert len(recs[0].debug["vector_x_43"]) == 43
-
-
-def test_knn_usa_respaldo_cuando_no_hay_vecinos():
-    ctx = tiny_context()
-    model = ItemKNN()
-    model.fit(ctx, neighbors=2, m=10.0)
-    recs = model.recommend([(3, 2.0)], n=2, explain=True)
-    # La película 0 no comparte usuarios con la 3: media bayesiana.
-    by_idx = {r.movie_index: r for r in recs}
-    assert 0 in by_idx
-    assert by_idx[0].debug["respaldo_usado"] is True
-    assert abs(by_idx[0].score - ctx.bayesian_mean(0, 10.0)) < 1e-12
 
 
 def test_svd_fold_in_es_determinista():

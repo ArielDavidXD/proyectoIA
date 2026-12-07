@@ -16,9 +16,6 @@ const DEBUG_LABELS: Record<string, string> = {
   score: 'Puntuación cruda',
   elapsed_ms: 'Tiempo de cómputo',
   fallback: 'Respaldo',
-  knn_fallback: 'Respaldo de k-NN',
-  neighbours: 'Vecinos',
-  neighbors: 'Vecinos',
 }
 
 function prettyJson(value: unknown): string {
@@ -113,7 +110,7 @@ export function RecommendationCard({
       <div className="flex gap-3 p-3">
         <div
           aria-hidden="true"
-          className="flex h-20 w-12 shrink-0 flex-col items-center justify-between rounded-md py-1.5"
+          className="flex h-20 w-14 shrink-0 flex-col items-center justify-between rounded-md py-1.5"
           style={{
             background: `linear-gradient(170deg, color-mix(in srgb, var(--method-${safeKey}) 24%, transparent), color-mix(in srgb, var(--method-${safeKey}) 5%, transparent))`,
           }}

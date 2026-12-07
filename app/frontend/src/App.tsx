@@ -116,7 +116,7 @@ export default function App() {
           ))}
         </nav>
         <p className="muted mt-auto px-2 text-[11px] leading-relaxed">
-          Proyecto de curso · seis métodos, una pregunta.
+          Proyecto de curso · cuatro métodos, una pregunta.
         </p>
       </aside>
 

@@ -22,9 +22,9 @@ export function Home({ onNavigate }: HomeProps) {
             ¿Qué le recomendamos a alguien del que apenas sabemos nada?
           </h1>
           <p className="muted mt-7 max-w-2xl text-lg leading-relaxed">
-            Comparamos cinco formas de responder a esa pregunta cuando apenas hay una película
-            puntuada — o ninguna —, y medimos cuánto aciertan con NDCG@10 y Recall@10. El sexto
-            método, híbrido, mezcla SVD con tu edad y sexo y también se evalúa (hipótesis H4).
+            Comparamos cuatro formas de responder a esa pregunta cuando apenas hay una película
+            puntuada — o ninguna —, y medimos cuánto aciertan con NDCG@10 y Recall@10. El método
+            híbrido mezcla SVD con tu edad y sexo y también se evalúa (hipótesis H3 y H4).
           </p>
 
           <div className="mt-9 flex flex-wrap gap-3">
@@ -105,9 +105,9 @@ export function Home({ onNavigate }: HomeProps) {
       <section className="mt-20 grid gap-px overflow-hidden rounded-2xl border border-hairline bg-hairline sm:grid-cols-3 dark:border-hairline-dark dark:bg-hairline-dark">
         {[
           {
-            number: '5',
+            number: '4',
             title: 'métodos',
-            text: 'Popularidad, contenido, k-NN item-item, SVD y demográfico (edad + sexo).',
+            text: 'Popularidad, demográfico (edad + sexo), SVD e híbrido (SVD + demográfico).',
             target: 'como-funciona',
           },
           {
@@ -117,7 +117,7 @@ export function Home({ onNavigate }: HomeProps) {
             target: 'probar',
           },
           {
-            number: 'H1 · H2 · H3',
+            number: 'H1 · H2 · H3 · H4',
             title: 'hipótesis',
             text: 'Contrastadas con pruebas estadísticas y seeds repetidos.',
             target: 'resultados',

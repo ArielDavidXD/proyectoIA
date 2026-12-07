@@ -1,4 +1,4 @@
-"""Híbrido SVD + demográfico (solo demo web, fuera del protocolo del informe).
+"""Híbrido SVD + demográfico: mezcla con α (hipótesis H3 y H4).
 
 s(i) = α · SVD_norm(i) + (1 − α) · demo_norm(i)
 

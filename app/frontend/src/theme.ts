@@ -23,21 +23,13 @@ export const METHOD_META: Record<MethodKey, MethodMeta> = {
     darkColor: '#D8B77B',
     description: 'Lo que más gusta a la comunidad, sin mirar tu historial.',
   },
-  contenido: {
-    key: 'contenido',
-    label: 'Contenido supervisado',
-    short: 'Contenido',
-    color: '#0F6E63',
-    darkColor: '#4FB3A6',
-    description: 'Aprende qué características de las películas prefieres.',
-  },
-  knn: {
-    key: 'knn',
-    label: 'k-NN item-item',
-    short: 'k-NN',
-    color: '#B25F3C',
-    darkColor: '#E09270',
-    description: 'Busca películas parecidas a las que ya puntuaste.',
+  demografico: {
+    key: 'demografico',
+    label: 'Demográfico',
+    short: 'Demo',
+    color: '#8E3B6F',
+    darkColor: '#D18BB5',
+    description: 'Sin notas: usa tu edad y sexo para recomendar lo que valora gente como tú.',
   },
   svd: {
     key: 'svd',
@@ -55,23 +47,15 @@ export const METHOD_META: Record<MethodKey, MethodMeta> = {
     darkColor: '#5CC7CF',
     description: 'Mezcla SVD y demográfico con un peso α ajustado en validación.',
   },
-  demografico: {
-    key: 'demografico',
-    label: 'Demográfico',
-    short: 'Demo',
-    color: '#8E3B6F',
-    darkColor: '#D18BB5',
-    description: 'Sin notas: usa tu edad y sexo para recomendar lo que valora gente como tú.',
-  },
 }
 
-export const METHOD_ORDER: MethodKey[] = ['popularidad', 'contenido', 'knn', 'svd', 'hibrido', 'demografico']
+export const METHOD_ORDER: MethodKey[] = ['popularidad', 'demografico', 'svd', 'hibrido']
 
 export const DEFAULT_K_VALUES = [1, 5, 10, 20]
 
 export function isMethodKey(value: string): value is MethodKey {
-  return value === 'popularidad' || value === 'contenido' || value === 'knn' || value === 'svd'
-    || value === 'hibrido' || value === 'demografico'
+  return value === 'popularidad' || value === 'demografico' || value === 'svd'
+    || value === 'hibrido'
 }
 
 export function methodMeta(key: string): MethodMeta {

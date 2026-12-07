@@ -4,7 +4,7 @@ Puntúa cada película con la nota media que le dieron los usuarios de
 ENTRENAMIENTO de la misma franja de edad y el mismo sexo que el usuario nuevo,
 aplicando la misma corrección bayesiana que la popularidad. Si ningún usuario
 del grupo valoró la película, se usa la media bayesiana global (popularidad).
-Solo necesita la edad y el sexo: funciona con k = 0 y k = 1 (hipótesis H3).
+Solo necesita la edad y el sexo: funciona con k = 0 y k = 1 (hipótesis H1).
 """
 from __future__ import annotations
 

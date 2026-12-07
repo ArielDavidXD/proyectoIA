@@ -46,13 +46,13 @@ function MethodPanel({ methodKey, method, overlapIds, overlapCounts, underTheHoo
       <header className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3 dark:border-hairline-dark">
         <div className="flex min-w-0 items-center gap-2">
           <MethodLegendDot methodKey={methodKey} />
-          <h3 className="truncate font-serif text-lg text-ink dark:text-parchment">{method.name}</h3>
+          <h3 className="min-w-0 font-serif text-lg leading-snug text-ink dark:text-parchment">{method.name}</h3>
         </div>
         <span className="shrink-0 text-[11px] tabular-nums text-subtle dark:text-subtle-dark">
           {method.elapsed_ms.toFixed(2)} ms
         </span>
       </header>
-      <p className="muted px-4 pt-3 text-[11px] leading-snug">{meta.description}</p>
+      <p className="muted px-4 pt-3 text-xs leading-snug">{meta.description}</p>
       {!method.available ? (
         <div className="px-4 py-8 text-center text-sm text-subtle dark:text-subtle-dark">
           {method.reason ?? 'Método no disponible para este historial.'}
@@ -434,7 +434,7 @@ export function TryIt({ underTheHood }: TryItProps) {
           {error && <div className="mb-4"><ErrorState message={error} onRetry={runRecommendation} /></div>}
 
           {loading && (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Cargando recomendaciones">
+            <div className="grid gap-4 sm:grid-cols-2" aria-label="Cargando recomendaciones">
               {METHOD_ORDER.map((key) => (
                 <div key={key} className="surface space-y-3 p-4">
                   <Skeleton className="h-5 w-2/3" />
@@ -522,7 +522,7 @@ export function TryIt({ underTheHood }: TryItProps) {
                 ))}
               </div>
 
-              <div className={cx('hidden gap-4 md:grid md:grid-cols-2', visibleKeys.length >= 5 ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
+              <div className="hidden gap-4 md:grid md:grid-cols-2">
                 {visibleKeys.map((key) => {
                   const method = result.methods[key]
                   return method ? (

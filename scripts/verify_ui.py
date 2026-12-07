@@ -26,8 +26,11 @@ def main() -> None:
         page.get_by_role("button", name="Ver recomendaciones").click()
         page.get_by_role("button", name="¿Por qué?").first.wait_for(timeout=30000)
         body = page.locator("body").inner_text()
-        for name in ("Popularidad", "Contenido supervisado", "k-NN item-item", "SVD", "Híbrido"):
+        for name in ("Popularidad", "Demográfico", "SVD", "Híbrido"):
             assert name in body, name
+        # Los métodos retirados no aparecen en la interfaz.
+        assert "Contenido supervisado" not in body
+        assert "k-NN" not in body
         assert "Indica tu edad y sexo" in body  # demográfico sin perfil en k = 1
         assert "método híbrido" in body  # híbrido sin perfil en k = 1
         page.get_by_role("button", name="¿Por qué?").first.click()
@@ -54,7 +57,7 @@ def main() -> None:
         body = page.locator("body").inner_text()
         if overlap_ids:
             assert "Consenso entre métodos" in body
-            assert any(f"En {n} métodos" in body for n in range(2, 7))
+            assert any(f"En {n} métodos" in body for n in range(2, 5))
 
         page.get_by_role("switch", name="Bajo el capó: mostrar datos crudos de depuración").click()
         page.get_by_text("Bajo el capó · datos crudos").first.click()
@@ -73,11 +76,15 @@ def main() -> None:
         page.get_by_role("img", name="Gráfica de NDCG@10 frente a k para los métodos evaluados").wait_for()
         body = page.locator("body").inner_text()
         assert "H1" in body and "H2" in body and "H3" in body and "H4" in body and "Wilcoxon" in body
+        assert "FAMILIA" in body  # columna de la tabla Wilcoxon (uppercase por CSS)
 
         page.goto(BASE + "/#como-funciona", wait_until="networkidle")
         body = page.locator("body").inner_text()
         for expected in ("1.431", "2.949", "0.485", "0.40", "Toy Story", "Harper"):
             assert expected in body, expected
+        assert "cuatro métodos" in body
+        assert "Contenido supervisado" not in body
+        assert "k-NN" not in body
 
         page.get_by_role("button", name="Cambiar a modo oscuro").click()
         assert "dark" in (page.locator("html").get_attribute("class") or "")

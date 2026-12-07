@@ -19,18 +19,13 @@ const EXPLANATIONS: Record<string, { formula: string; idea: string; anchor: stri
     idea: 'No mira a Ana: recomienda lo que la comunidad valora mejor. Es la línea base imbatible cuando no hay historial.',
     anchor: 'media de valoraciones',
   },
-  contenido: {
-    formula: 'score(i) = w · xᵢ',
-    idea: 'Cada película se describe con un vector de 43 columnas. El modelo aprende qué columnas le gustan a Ana a partir de las tres que ya puntuó.',
-    anchor: 'vector de 43 columnas',
-  },
-  knn: {
-    formula: 'score(i) = Σ sim(i, j) · rᵤⱼ',
-    idea: 'Para cada candidata, suma las puntuaciones de Ana en películas parecidas, ponderadas por su similitud.',
-    anchor: 'similitud',
+  demografico: {
+    formula: 'score(i) = bayes(media de i entre usuarios con la edad y el sexo de Ana)',
+    idea: 'Sin una sola nota, Ana sigue teniendo edad y sexo: se recomienda lo que mejor valoran los usuarios de entrenamiento de su franja.',
+    anchor: 'su franja',
   },
   svd: {
-    formula: 'r̂ᵤᵢ = μ + bᵤ + bᵢ + pᵤ · qᵢᵀ',
+    formula: 'r̂ᵤᵢ = μ + pᵤ · qᵢ',
     idea: 'Factoriza la matriz usuario–película y representa a Ana con factores latentes que no tienen nombre visible pero capturan patrones de gusto.',
     anchor: 'factores latentes',
   },
@@ -39,17 +34,10 @@ const EXPLANATIONS: Record<string, { formula: string; idea: string; anchor: stri
     idea: 'Normaliza las puntuaciones del SVD y del demográfico y las mezcla con un peso α. El α se afina con usuarios de validación en cada k.',
     anchor: 'peso α',
   },
-  demografico: {
-    formula: 'score(i) = bayes(media de i entre usuarios con la edad y el sexo de Ana)',
-    idea: 'Sin una sola nota, Ana sigue teniendo edad y sexo: se recomienda lo que mejor valoran los usuarios de entrenamiento de su franja.',
-    anchor: 'su franja',
-  },
 }
 
 const DEFINITIONS: Record<string, string> = {
   'media de valoraciones': 'Suma de todas las puntuaciones de la película dividida por el número de votos.',
-  'vector de 43 columnas': 'Representación numérica de atributos de la película; el backend informa del detalle exacto en el modo «Bajo el capó».',
-  similitud: 'Qué tan parecidas son dos películas según sus valoraciones o características; más parecido implica mayor peso.',
   'factores latentes': 'Dimensiones aprendidas automáticamente que resumen gustos y propiedades sin etiquetas humanas.',
   'peso α': 'Cuánto pesa el SVD frente al demográfico en la mezcla. Se prueba de 0 a 1 y se queda el valor con mejor NDCG@10 sobre los usuarios de validación.',
   'su franja': 'Grupo de usuarios de entrenamiento con la misma franja de edad y el mismo sexo que Ana. Su media se corrige con la fórmula bayesiana de la popularidad.',
@@ -93,14 +81,14 @@ export function HowItWorks() {
     <div className="mx-auto max-w-content space-y-10 px-5 pb-28 pt-10 sm:px-8">
       <SectionHeading
         eyebrow="Explicación"
-        title="Cómo funcionan los seis métodos"
-        description="Imaginamos a Ana: acaba de puntuar Toy Story 5, Matrix 4 y Titanic 2. Con ese historial tan corto, cada método decide de una forma distinta qué enseñarle a continuación; el demográfico ni siquiera necesita su historial. El híbrido combina SVD y demográfico y también participa en el experimento (hipótesis H4)."
+        title="Cómo funcionan los cuatro métodos"
+        description="Imaginamos a Ana: acaba de puntuar Toy Story 5, Matrix 4 y Titanic 2. Con ese historial tan corto, cada método decide de una forma distinta qué enseñarle a continuación; el demográfico ni siquiera necesita su historial. El híbrido combina SVD y demográfico y también se evalúa en el experimento (hipótesis H3 y H4)."
         headingId="como-funciona-titulo"
       />
 
       <section aria-labelledby="metodos-titulo">
         <h2 id="metodos-titulo" className="mb-5 font-serif text-2xl text-ink dark:text-parchment">
-          Seis respuestas al mismo problema
+          Cuatro respuestas al mismo problema
         </h2>
         <div className="grid gap-4 lg:grid-cols-2">
           {METHOD_ORDER.map((key, index) => {
@@ -146,7 +134,7 @@ export function HowItWorks() {
           <p className="muted mt-3 text-sm leading-relaxed">
             Trabajamos con MovieLens 100K, un conjunto de valoraciones explícitas de películas. El
             experimento separa una parte de las notas de cada usuario para simular el arranque en
-            frío y evalúa k ∈ {'{1, 5, 10, 20}'} con varias semillas; la extensión demográfica (H3)
+            frío y evalúa k ∈ {'{1, 5, 10, 20}'} con varias semillas; la extensión demográfica (H1)
             añade k ∈ {'{0, 1}'} usando la edad y el sexo.
           </p>
           <p className="muted mt-3 text-sm leading-relaxed">

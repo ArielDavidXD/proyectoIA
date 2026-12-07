@@ -11,19 +11,17 @@ import numpy as np
 
 from src.data_loader import ROOT, build_context, load_config, load_from_artifacts
 from src.metrics import evaluate
-from src.models import (ContentRecommender, DemographicRecommender,
-                        HybridRecommender, ItemKNN, Popularity, SVDRecommender)
+from src.models import (DemographicRecommender, HybridRecommender, Popularity,
+                        SVDRecommender)
 from src.models.hybrid import tune_alpha
 from src.split import (eligible_test_users, eligible_users, nested_reveals,
                        reveal_k, reveal_order, split_users)
 
 METHODS = {
     "popularidad": (Popularity, "Popularidad", "#8A6D3B"),
-    "contenido": (ContentRecommender, "Contenido supervisado", "#0F6E63"),
-    "knn": (ItemKNN, "k-NN item-item", "#B25F3C"),
+    "demografico": (DemographicRecommender, "Demográfico", "#8E3B6F"),
     "svd": (SVDRecommender, "SVD", "#4C5A8A"),
     "hibrido": (HybridRecommender, "Híbrido", "#0E7C86"),
-    "demografico": (DemographicRecommender, "Demográfico", "#8E3B6F"),
 }
 
 
@@ -31,8 +29,6 @@ def _default_params(cfg: dict) -> dict[str, dict]:
     h = cfg["hyperparameters"]
     return {
         "popularidad": {"m": 20},
-        "contenido": {"C": 1.0},
-        "knn": {"neighbors": 5, "m": h["knn"]["m"]},
         "svd": {"factors": 20, "regularization": 5.0,
                 "random_state": h["svd"]["random_state"]},
         "demografico": {"m": 20},
@@ -57,8 +53,7 @@ class RuntimeState:
         self._models: dict[tuple, dict[str, Any] | Any] = {}
         self._lock = threading.Lock()
         self.default_context = self._context(self.default_seed)
-        self.interactive = self._fit_all(self.default_seed, max(self.k_values),
-                                          content_ks=self.k_values)
+        self.interactive = self._fit_all(self.default_seed, max(self.k_values))
         split = split_users(self.data, self.default_seed, tuple(protocol["split"]))
         eligible = eligible_test_users(self.data, split, self.default_seed, self.k_values)
         self.test_users = [
@@ -83,9 +78,8 @@ class RuntimeState:
                 pass
         return _default_params(self.config)
 
-    def _fit_all(self, seed: int, k: int, content_ks: list[int] | None = None) -> dict[str, Any]:
-        content_values = tuple(content_ks or [k])
-        key = (seed, k, content_values)
+    def _fit_all(self, seed: int, k: int) -> dict[str, Any]:
+        key = (seed, k)
         with self._lock:
             if key in self._models:
                 return self._models[key]
@@ -96,17 +90,6 @@ class RuntimeState:
             for method_key, (cls, _, _) in METHODS.items():
                 if method_key == "hibrido":
                     continue  # se construye bajo demanda en _hybrid (necesita perfil)
-                if method_key == "contenido":
-                    by_k: dict[int, Any] = {}
-                    for value in content_values:
-                        model = cls()
-                        model.fit(ctx, **params.get(method_key, defaults[method_key]), k=value,
-                                  max_iter=self.config["hyperparameters"]["content"]["max_iter"],
-                                  seed=self.config["hyperparameters"]["content"]["training_reveal_seed"])
-                        by_k[value] = model
-                    models["contenido"] = by_k[max(content_values)]
-                    models["contenido_por_k"] = by_k
-                    continue
                 model = cls()
                 model.fit(ctx, **params.get(method_key, defaults[method_key]))
                 models[method_key] = model
@@ -138,7 +121,7 @@ class RuntimeState:
         return tune_alpha(svd, demo, reveals, val_users, self.n, profile_fn=profile_fn)
 
     def _hybrid(self, seed: int, k: int, svd):
-        """Híbrido (solo demo): SVD ya ajustado + demográfico del mismo k."""
+        """Híbrido (H3/H4): SVD ya ajustado + demográfico del mismo k."""
         key = ("hibrido", seed, k, id(svd))
         with self._lock:
             if key in self._models:
@@ -158,12 +141,20 @@ class RuntimeState:
             payload = json.loads(self.results_path.read_text(encoding="utf-8"))
             if not payload.get("available"):
                 return self.empty_results()
-            # Garantiza las claves que espera el frontend.
-            payload.setdefault("methods", [
+            # Garantiza las claves que espera el frontend y descarta restos de
+            # versiones anteriores (contenido/k-NN/fallback_rate).
+            payload["methods"] = [
                 {"key": key, "name": name, "color": color}
                 for key, (_, name, color) in METHODS.items()
-            ])
-            payload.setdefault("fallback_rate", None)
+            ]
+            for metric in ("ndcg", "recall"):
+                payload[metric] = {
+                    key: value for key, value in payload.get(metric, {}).items()
+                    if key in METHODS
+                }
+            if not isinstance(payload.get("wilcoxon"), list):
+                payload["wilcoxon"] = []
+            payload.pop("fallback_rate", None)
             payload.setdefault("hypotheses", {})
             for hypothesis in ("H1", "H2", "H3", "H4"):
                 payload["hypotheses"].setdefault(
@@ -185,14 +176,13 @@ class RuntimeState:
             ],
             "ndcg": {key: {} for key in METHODS},
             "recall": {key: {} for key in METHODS},
-            "wilcoxon": {},
+            "wilcoxon": [],
             "hypotheses": {
                 "H1": {"status": "Pendiente", "detail": "Pendiente de ejecutar el experimento"},
                 "H2": {"status": "Pendiente", "detail": "Pendiente de ejecutar el experimento"},
                 "H3": {"status": "Pendiente", "detail": "Pendiente de ejecutar el experimento"},
                 "H4": {"status": "Pendiente", "detail": "Pendiente de ejecutar el experimento"},
             },
-            "fallback_rate": None,
         }
 
     def _movie(self, index: int) -> dict:
@@ -215,16 +205,6 @@ class RuntimeState:
         if key == "popularidad":
             v = rec.debug.get("sustitucion", {}).get("v", 0)
             return f"Media bayesiana alta con {v:.0f} valoraciones de entrenamiento."
-        if key == "contenido":
-            aportes = rec.debug.get("sustitucion", {}).get("mayores_aportes", [])
-            rasgo = aportes[0]["rasgo"].replace("genero_", "").replace("_", " ") if aportes else "tus gustos"
-            return f"Tu perfil encaja con esta película (rasgo más influyente: {rasgo})."
-        if key == "knn":
-            if rec.debug.get("respaldo_usado"):
-                return "Sin vecinos con usuarios en común: se usó su media bayesiana."
-            vecinos = rec.debug.get("vecinos", [])
-            return (f"Parecida a {len(vecinos)} películas de tu historial "
-                    "según usuarios que valoraron ambas.")
         if key == "hibrido":
             s = rec.debug.get("sustitucion", {})
             return (f"Mezcla con α = {s.get('α', 0):.2f}: SVD aporta {s.get('svd_bruto', 0):.2f} "
@@ -313,7 +293,7 @@ class RuntimeState:
                     continue
                 if key == "demografico":
                     if k > 1:
-                        continue  # protocolo H3: el demográfico se evalúa en k = 0 y k = 1
+                        continue  # protocolo H1: el demográfico se evalúa en k = 0 y k = 1
                     if profile is None:
                         methods[key] = {
                             "name": METHODS[key][1], "color": METHODS[key][2],
@@ -325,8 +305,6 @@ class RuntimeState:
                                                        profile=profile)
                     continue
                 model = models[key]
-                if key == "contenido":
-                    model = models["contenido_por_k"][nearest_k]
                 methods[key] = self._method_output(key, model, history, n=n)
         for method in methods.values():
             for item in method["items"]:
@@ -338,7 +316,7 @@ class RuntimeState:
 
     def simulate(self, user_id: int, k: int, seed: int) -> dict:
         if k != 0 and k not in self.k_values:
-            raise ValueError(f"k debe estar en {self.k_values} (o ser 0 para H3)")
+            raise ValueError(f"k debe estar en {self.k_values} (o ser 0 para H1)")
         if seed not in self.seeds:
             raise ValueError(f"La semilla debe estar en {self.seeds}")
         u = self.data.user_index(user_id)

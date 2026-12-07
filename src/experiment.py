@@ -1,5 +1,9 @@
 """Bucle principal: ajuste por validación, evaluación por semilla y resultados.
 
+Versión definitiva con cuatro métodos: popularidad, demográfico, SVD e híbrido.
+Contenido supervisado y k-NN item-item se evaluaron en la versión anterior
+(ver results/historico/) y quedaron fuera del flujo experimental.
+
 Uso: py -3.14 -m src.experiment [--config config.yaml] [--out results/results.json]
 """
 from __future__ import annotations
@@ -16,20 +20,19 @@ from scipy.stats import wilcoxon
 from .data_loader import (ROOT, build_context, load_config, load_from_artifacts,
                           load_from_raw)
 from .metrics import evaluate
-from .models import (ContentRecommender, DemographicRecommender,
-                     HybridRecommender, ItemKNN, Popularity, SVDRecommender)
+from .models import (DemographicRecommender, HybridRecommender, Popularity,
+                     SVDRecommender)
 from .models.hybrid import tune_alpha
 from .split import (eligible_test_users, eligible_users, nested_reveals, split_users)
 
-METHOD_KEYS = ("popularidad", "contenido", "knn", "svd")
-ALL_KEYS = METHOD_KEYS + ("demografico", "hibrido")
+METHOD_KEYS = ("popularidad", "svd")
+ALL_KEYS = ("popularidad", "demografico", "svd", "hibrido")
 
 
 def make_models() -> dict[str, Any]:
     return {
-        "popularidad": Popularity(), "contenido": ContentRecommender(),
-        "knn": ItemKNN(), "svd": SVDRecommender(),
-        "demografico": DemographicRecommender(), "hibrido": HybridRecommender(),
+        "popularidad": Popularity(), "demografico": DemographicRecommender(),
+        "svd": SVDRecommender(), "hibrido": HybridRecommender(),
     }
 
 
@@ -72,23 +75,6 @@ def tune_hyperparameters(ctx, val_reveals, val_users, k, cfg, seed) -> dict[str,
         pop_scores.append(_mean_ndcg(pop, val_reveals[k], val_users, n))
     best["popularidad"] = {"m": h["popularity"]["m"][int(np.argmax(pop_scores))]}
 
-    content = ContentRecommender()
-    content_scores = []
-    for C in h["content"]["C"]:
-        content.fit(ctx, k=k, C=C, max_iter=h["content"]["max_iter"],
-                    seed=h["content"]["training_reveal_seed"])
-        content_scores.append(_mean_ndcg(content, val_reveals[k], val_users, n))
-    best["contenido"] = {"C": h["content"]["C"][int(np.argmax(content_scores))]}
-
-    knn = ItemKNN()
-    knn.fit(ctx, neighbors=max(h["knn"]["neighbors"]), m=h["knn"]["m"])
-    knn_scores = []
-    for V in h["knn"]["neighbors"]:
-        knn.V = int(V)
-        knn_scores.append(_mean_ndcg(knn, val_reveals[k], val_users, n))
-    best["knn"] = {"neighbors": h["knn"]["neighbors"][int(np.argmax(knn_scores))],
-                   "m": h["knn"]["m"]}
-
     svd = SVDRecommender()
     svd_scores = []
     for f in h["svd"]["factors"]:
@@ -105,7 +91,7 @@ def tune_hyperparameters(ctx, val_reveals, val_users, k, cfg, seed) -> dict[str,
 
 
 def tune_demo(ctx, val_reveals, val_users, k, cfg, data) -> dict[str, dict]:
-    """Ajusta popularidad y demográfico en los k de la hipótesis H3 (0 y 1)."""
+    """Ajusta popularidad y demográfico en los k de la hipótesis H1 (0 y 1)."""
     h = cfg["hyperparameters"]
     n = cfg["protocol"]["n_recommendations"]
     best: dict[str, dict] = {}
@@ -128,88 +114,133 @@ def tune_demo(ctx, val_reveals, val_users, k, cfg, data) -> dict[str, dict]:
     return best
 
 
-def _fit_method(key: str, ctx, k: int, params: dict, cfg) -> Any:
+def _fit_method(key: str, ctx, params: dict) -> Any:
     model = make_models()[key]
-    extra = {}
-    if key == "contenido":
-        extra = {"k": k, "max_iter": cfg["hyperparameters"]["content"]["max_iter"],
-                 "seed": cfg["hyperparameters"]["content"]["training_reveal_seed"]}
-    model.fit(ctx, **params, **extra)
+    model.fit(ctx, **params)
     return model
 
 
 def _hypotheses(ndcg: dict, k_values: list[int], demo_ks: list[int]) -> dict[str, dict]:
-    def check(ks: list[int], collaboration_wins: bool) -> dict:
+    def mean(key: str, k: int) -> float:
+        return float(ndcg[key].get(str(k), {}).get("mean", 0.0))
+
+    def verdict(confirmed: bool, detail: str, por_k: list[dict]) -> dict:
+        suffix = "" if confirmed else " (criterio estricto: debe cumplirse en todos los k)"
+        return {"status": "Confirmada" if confirmed else "Rechazada",
+                "detail": detail + suffix, "por_k": por_k}
+
+    def check_h1(ks: list[int]) -> dict:
+        """H1: la información demográfica mejora las recomendaciones con poco
+        o ningún historial (demográfico ≥ popularidad en k = 0 y k = 1)."""
         details = []
         for k in ks:
-            earlier = max(float(ndcg["popularidad"].get(str(k), {}).get("mean", 0)),
-                          float(ndcg["contenido"].get(str(k), {}).get("mean", 0)))
-            collab = max(float(ndcg["knn"].get(str(k), {}).get("mean", 0)),
-                         float(ndcg["svd"].get(str(k), {}).get("mean", 0)))
-            ok = collab >= earlier if collaboration_wins else earlier >= collab
-            details.append({"k": k, "cumple": bool(ok),
-                            "mejor_anterior": round(earlier, 4),
-                            "mejor_colaborativo": round(collab, 4)})
+            demo, pop = mean("demografico", k), mean("popularidad", k)
+            details.append({"k": k, "cumple": bool(demo >= pop),
+                            "demografico": demo,
+                            "popularidad": pop})
         confirmed = all(d["cumple"] for d in details)
-        rejected = all(not d["cumple"] for d in details)
-        return {
-            "status": "Confirmada" if confirmed else ("Rechazada" if rejected else "Rechazada"),
-            "detail": "; ".join(
-                f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
-                f"({d['mejor_anterior']:.3f} vs {d['mejor_colaborativo']:.3f})"
-                for d in details
-            ) + (" (criterio estricto: debe cumplirse en todos los k)" if not confirmed else ""),
-            "por_k": details,
-        }
+        detail = "; ".join(
+            f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
+            f"(demográfico {d['demografico']:.3f} vs popularidad {d['popularidad']:.3f})"
+            for d in details)
+        return verdict(confirmed, detail, details)
+
+    def check_h2(ks: list[int]) -> dict:
+        """H2: SVD mejora la calidad conforme crece k y supera a la popularidad
+        en todos los k ≥ 5."""
+        details = []
+        for k in ks:
+            svd, pop = mean("svd", k), mean("popularidad", k)
+            details.append({"k": k, "cumple": bool(svd >= pop),
+                            "svd": svd, "popularidad": pop})
+        k_min = min(k for k in k_values if k >= 1)
+        k_max = max(ks)
+        crece = mean("svd", k_max) >= mean("svd", k_min)
+        confirmed = all(d["cumple"] for d in details) and crece
+        detail = "; ".join(
+            f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
+            f"(SVD {d['svd']:.3f} vs popularidad {d['popularidad']:.3f})"
+            for d in details)
+        detail += (f"; SVD crece de k={k_min} a k={k_max}: "
+                   f"{mean('svd', k_min):.3f} → {mean('svd', k_max):.3f}"
+                   f"{' (cumple)' if crece else ' (no cumple)'}")
+        return verdict(confirmed, detail, details)
 
     def check_h3(ks: list[int]) -> dict:
+        """H3: el híbrido supera a SVD al incorporar información demográfica."""
         details = []
         for k in ks:
-            demo = float(ndcg["demografico"].get(str(k), {}).get("mean", 0))
-            pop = float(ndcg["popularidad"].get(str(k), {}).get("mean", 0))
-            ok = demo >= pop
-            details.append({"k": k, "cumple": bool(ok),
-                            "demografico": round(demo, 4),
-                            "popularidad": round(pop, 4)})
+            hib, svd = mean("hibrido", k), mean("svd", k)
+            details.append({"k": k, "cumple": bool(hib >= svd),
+                            "hibrido": hib, "svd": svd})
         confirmed = all(d["cumple"] for d in details)
-        return {
-            "status": "Confirmada" if confirmed else "Rechazada",
-            "detail": "; ".join(
-                f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
-                f"(demográfico {d['demografico']:.3f} vs popularidad {d['popularidad']:.3f})"
-                for d in details
-            ) + (" (criterio estricto: debe cumplirse en k = 0 y k = 1)" if not confirmed else ""),
-            "por_k": details,
-        }
+        detail = "; ".join(
+            f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
+            f"(híbrido {d['hibrido']:.3f} vs SVD {d['svd']:.3f})"
+            for d in details)
+        return verdict(confirmed, detail, details)
 
     def check_h4(ks: list[int]) -> dict:
-        """H4: el híbrido alcanza o supera al mejor de sus dos componentes."""
+        """H4: el híbrido es competitivo en todos los escenarios: alcanza o
+        supera al mejor de sus componentes (SVD o demográfico) en todos los k."""
         details = []
         for k in ks:
-            hibrido = float(ndcg["hibrido"].get(str(k), {}).get("mean", 0))
-            mejor = max(float(ndcg["svd"].get(str(k), {}).get("mean", 0)),
-                        float(ndcg["demografico"].get(str(k), {}).get("mean", 0)))
-            ok = hibrido >= mejor
-            details.append({"k": k, "cumple": bool(ok),
-                            "hibrido": round(hibrido, 4),
-                            "mejor_componente": round(mejor, 4)})
+            hib = mean("hibrido", k)
+            mejor = max(mean("svd", k), mean("demografico", k))
+            details.append({"k": k, "cumple": bool(hib >= mejor),
+                            "hibrido": hib,
+                            "mejor_componente": mejor})
         confirmed = all(d["cumple"] for d in details)
-        return {
-            "status": "Confirmada" if confirmed else "Rechazada",
-            "detail": "; ".join(
-                f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
-                f"(híbrido {d['hibrido']:.3f} vs mejor componente {d['mejor_componente']:.3f})"
-                for d in details
-            ) + (" (criterio estricto: debe cumplirse en todos los k)" if not confirmed else ""),
-            "por_k": details,
-        }
+        detail = "; ".join(
+            f"k={d['k']}: {'cumple' if d['cumple'] else 'no cumple'} "
+            f"(híbrido {d['hibrido']:.3f} vs mejor componente {d['mejor_componente']:.3f})"
+            for d in details)
+        return verdict(confirmed, detail, details)
 
     return {
-        "H1": check([k for k in k_values if k <= 5], collaboration_wins=False),
-        "H2": check([k for k in k_values if k >= 10], collaboration_wins=True),
-        "H3": check_h3(demo_ks),
+        "H1": check_h1(demo_ks),
+        "H2": check_h2([k for k in k_values if k >= 5]),
+        "H3": check_h3(k_values),
         "H4": check_h4(k_values),
     }
+
+
+def _wilcoxon_pair(per_user: dict, k: int, a: str, b: str, alpha: float,
+                   familia: str) -> dict:
+    """Wilcoxon pareado por usuario entre dos métodos en un k."""
+    x = np.asarray(per_user[a][str(k)])
+    y = np.asarray(per_user[b][str(k)])
+    if len(x) and np.any(x != y):
+        p = float(wilcoxon(x, y, zero_method="wilcox", alternative="two-sided").pvalue)
+    else:
+        p = 1.0
+    return {"k": k, "familia": familia, "method_a": a, "method_b": b,
+            "p_value": p, "alpha": alpha, "n": int(len(x))}
+
+
+def _wilcoxon_comparisons(per_user: dict, k_values: list[int], demo_ks: list[int],
+                          alpha: float) -> list[dict]:
+    """Cuatro familias de comparación (Bonferroni: α = 0,05/4 = 0,0125).
+
+    H1: demográfico vs popularidad en k = 0 y k = 1.
+    H2: SVD vs popularidad en k = 1, 5, 10, 20.
+    H3: híbrido vs SVD en k = 1, 5, 10, 20.
+    H4: híbrido vs demográfico en k = 1 (único k con ambos disponibles).
+    """
+    comparisons: list[dict] = []
+    for k in demo_ks:
+        comparisons.append(
+            _wilcoxon_pair(per_user, k, "demografico", "popularidad", alpha, "H1"))
+    for k in k_values:
+        comparisons.append(
+            _wilcoxon_pair(per_user, k, "svd", "popularidad", alpha, "H2"))
+    for k in k_values:
+        comparisons.append(
+            _wilcoxon_pair(per_user, k, "hibrido", "svd", alpha, "H3"))
+    if 1 in demo_ks:
+        comparisons.append(
+            _wilcoxon_pair(per_user, 1, "hibrido", "demografico", alpha, "H4"))
+    return comparisons
 
 
 def run_experiment(config_path: Path | None = None, out_path: Path | None = None) -> dict:
@@ -224,7 +255,6 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
 
     per_seed: list[dict] = []
     best_params_all: dict[str, dict] = {}
-    fallback_rates: list[float] = []
     demo_ks = [int(k) for k in cfg["hyperparameters"]["demographic"]["ks"]]
     all_ks = sorted(set(k_values) | set(demo_ks))
     per_user: dict[str, dict[str, list[float]]] = {
@@ -246,7 +276,7 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
         reveals = nested_reveals(data, test_users, seed, all_ks)
         best_params_all[str(seed)] = {}
         seed_summary: dict[str, dict[str, dict[str, float]]] = {key: {} for key in ALL_KEYS}
-        # Perfil real de cada usuario: lo usan demográfico e híbrido (H3 y H4).
+        # Perfil real de cada usuario: lo usan demográfico e híbrido (H1, H3 y H4).
         demo_profile = lambda u: (data.users[int(u)].sex, data.users[int(u)].age)
         demo_best_0 = tune_demo(ctx, val_reveals, val_users, 0, cfg, data)
         demo_best_1 = tune_demo(ctx, val_reveals, val_users, 1, cfg, data) if 1 in demo_ks else None
@@ -257,18 +287,16 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
             best_params_all[str(seed)][str(k)] = best_params
             svd_model = None
             for key in METHOD_KEYS:
-                model = _fit_method(key, ctx, k, best_params[key], cfg)
+                model = _fit_method(key, ctx, best_params[key])
                 if key == "svd":
                     svd_model = model
                 rows = _evaluate_users(model, reveals[k], test_users, threshold, n)
-                if key == "knn":
-                    fallback_rates.append(float(model.last_debug.get("tasa_respaldo", 0.0)))
                 seed_summary[key][str(k)] = {
                     "ndcg10": float(np.mean([r["ndcg10"] for r in rows])) if rows else 0.0,
                     "recall10": float(np.mean([r["recall10"] for r in rows])) if rows else 0.0,
                 }
                 per_user[key][str(k)].extend([r["ndcg10"] for r in rows])
-            # Híbrido (H4): α ajustado con validación; nunca con usuarios de prueba.
+            # Híbrido (H3/H4): α ajustado con validación; nunca con usuarios de prueba.
             demo = DemographicRecommender()
             # Para k ≥ 2 no hay m demográfico ajustado (solo se ajusta en k = 0 y k = 1):
             # se usa el mismo respaldo m = 20 que la API en la demo.
@@ -285,12 +313,12 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
             }
             per_user["hibrido"][str(k)].extend([r["ndcg10"] for r in rows])
             best_params_all[str(seed)][str(k)]["hibrido"] = {"alpha": alpha}
-        # Extensión demográfica (§3.5.5): H3 con k = 0 y k = 1.
+        # Extensión demográfica (H1): k = 0 y k = 1.
         best_params_all[str(seed)]["0"] = demo_best_0
-        for key, model in (("popularidad", _fit_method("popularidad", ctx, 0,
-                                                       demo_best_0["popularidad"], cfg)),
-                           ("demografico", _fit_method("demografico", ctx, 0,
-                                                       demo_best_0["demografico"], cfg))):
+        for key, model in (("popularidad", _fit_method("popularidad", ctx,
+                                                       demo_best_0["popularidad"])),
+                           ("demografico", _fit_method("demografico", ctx,
+                                                       demo_best_0["demografico"]))):
             rows = _evaluate_users(model, reveals[0], test_users, threshold, n,
                                    profile_fn=demo_profile if key == "demografico" else None)
             seed_summary[key]["0"] = {
@@ -300,7 +328,7 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
             per_user[key]["0"].extend([r["ndcg10"] for r in rows])
         if 1 in demo_ks:
             best_params_all[str(seed)]["1"]["demografico"] = demo_best_1["demografico"]
-            model = _fit_method("demografico", ctx, 1, demo_best_1["demografico"], cfg)
+            model = _fit_method("demografico", ctx, demo_best_1["demografico"])
             rows = _evaluate_users(model, reveals[1], test_users, threshold, n,
                                    profile_fn=demo_profile)
             seed_summary["demografico"]["1"] = {
@@ -333,28 +361,8 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
 
     ndcg = aggregate("ndcg10")
     recall = aggregate("recall10")
-    wilcox = {}
-    for k in k_values:
-        ranked = sorted(METHOD_KEYS + ("hibrido",),
-                        key=lambda key: ndcg[key][str(k)]["mean"], reverse=True)
-        a, b = ranked[:2]
-        x = np.asarray(per_user[a][str(k)])
-        y = np.asarray(per_user[b][str(k)])
-        if len(x) and np.any(x != y):
-            p = float(wilcoxon(x, y, zero_method="wilcox", alternative="two-sided").pvalue)
-        else:
-            p = 1.0
-        wilcox[str(k)] = {"method_a": a, "method_b": b, "p_value": p,
-                          "alpha": protocol["wilcoxon_alpha"], "n": int(len(x))}
-    # Contraste propio de H3 en k = 0 (en k = 1 el criterio es el mismo que H1/H2).
-    x = np.asarray(per_user["demografico"]["0"])
-    y = np.asarray(per_user["popularidad"]["0"])
-    if len(x) and np.any(x != y):
-        p0 = float(wilcoxon(x, y, zero_method="wilcox", alternative="two-sided").pvalue)
-    else:
-        p0 = 1.0
-    wilcox["0"] = {"method_a": "demografico", "method_b": "popularidad",
-                   "p_value": p0, "alpha": protocol["wilcoxon_alpha"], "n": int(len(x))}
+    wilcox = _wilcoxon_comparisons(per_user, k_values, demo_ks,
+                                   float(protocol["wilcoxon_alpha"]))
 
     result = {
         "available": True,
@@ -369,7 +377,6 @@ def run_experiment(config_path: Path | None = None, out_path: Path | None = None
         "recall": recall,
         "wilcoxon": wilcox,
         "hypotheses": _hypotheses(ndcg, k_values, demo_ks),
-        "fallback_rate": float(np.mean(fallback_rates)) if fallback_rates else None,
         "best_params": best_params_all,
         "per_seed": per_seed,
         "data_meta": data.meta,

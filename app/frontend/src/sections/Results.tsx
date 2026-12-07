@@ -11,7 +11,7 @@ import {
 } from 'recharts'
 import { errorMessage, getResults } from '../api'
 import { methodColor, methodMeta } from '../theme'
-import type { HypothesisStatus, MetricStat, ResultsResponse, WilcoxonEntry } from '../types'
+import type { HypothesisStatus, MetricStat, ResultsResponse } from '../types'
 import { Badge, Button, EmptyState, ErrorState, SectionHeading, Skeleton } from '../components/ui'
 
 interface ResultsProps {
@@ -248,10 +248,10 @@ export function Results({ dark }: ResultsProps) {
     return row
   })
 
-  const wilcoxonEntries = Object.entries(data.wilcoxon).sort(
-    ([a], [b]) => Number(a) - Number(b),
-  ) as Array<[string, WilcoxonEntry]>
-  const alpha = wilcoxonEntries[0]?.[1].alpha ?? 0.0125
+  const wilcoxonEntries = [...data.wilcoxon].sort(
+    (a, b) => a.k - b.k || a.familia.localeCompare(b.familia),
+  )
+  const alpha = wilcoxonEntries[0]?.alpha ?? 0.0125
   const generatedAt = data.generated_at
     ? new Intl.DateTimeFormat('es-ES', {
         year: 'numeric',
@@ -275,9 +275,6 @@ export function Results({ dark }: ResultsProps) {
         <Badge tone="accent">NDCG@10 · métrica principal</Badge>
         {generatedAt && <span>Generado: {generatedAt}</span>}
         {data.seeds.length > 0 && <span>Seeds: {data.seeds.join(', ')}</span>}
-        {data.fallback_rate !== null && (
-          <span title="Valor devuelto por la API, sin transformar">fallback_rate = {fmt(data.fallback_rate)}</span>
-        )}
       </div>
 
       <section className="surface p-4 sm:p-6" aria-labelledby="grafica-titulo">
@@ -352,15 +349,21 @@ export function Results({ dark }: ResultsProps) {
       <section className="surface overflow-hidden" aria-labelledby="wilcoxon-titulo">
         <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline px-4 py-3 dark:border-hairline-dark">
           <h2 id="wilcoxon-titulo" className="font-serif text-xl text-ink dark:text-parchment">
-            Wilcoxon: valores p por k
+            Wilcoxon pareado: valores p por comparación
           </h2>
-          <span className="text-xs text-subtle dark:text-subtle-dark">α = {fmtAlpha(alpha)}</span>
+          <span className="text-xs text-subtle dark:text-subtle-dark">
+            α = {fmtAlpha(alpha)} · Bonferroni (0,05 / 4 familias)
+          </span>
         </header>
+        <p className="border-b border-hairline/70 px-4 py-2 text-[11px] text-subtle dark:border-hairline-dark/70 dark:text-subtle-dark">
+          Observaciones emparejadas por usuario y semilla: cada usuario aporta una observación por
+          semilla y método.
+        </p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] border-collapse text-sm">
+          <table className="w-full min-w-[40rem] border-collapse text-sm">
             <thead>
               <tr className="border-b border-hairline text-left dark:border-hairline-dark">
-                {['k', 'Método A', 'Método B', 'p_value', 'n'].map((heading) => (
+                {['k', 'Familia', 'Método A', 'Método B', 'p_value', 'n'].map((heading) => (
                   <th key={heading} scope="col" className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle dark:text-subtle-dark">
                     {heading}
                   </th>
@@ -370,14 +373,17 @@ export function Results({ dark }: ResultsProps) {
             <tbody>
               {wilcoxonEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-subtle dark:text-subtle-dark">
+                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-subtle dark:text-subtle-dark">
                     Pendiente de ejecutar el experimento
                   </td>
                 </tr>
               ) : (
-                wilcoxonEntries.map(([k, entry]) => (
-                  <tr key={k} className="border-b border-hairline/70 last:border-0 dark:border-hairline-dark/70">
-                    <th scope="row" className="px-4 py-3 text-left font-semibold tabular-nums text-ink dark:text-parchment">{k}</th>
+                wilcoxonEntries.map((entry) => (
+                  <tr key={`${entry.familia}-${entry.k}`} className="border-b border-hairline/70 last:border-0 dark:border-hairline-dark/70">
+                    <th scope="row" className="px-4 py-3 text-left font-semibold tabular-nums text-ink dark:text-parchment">{entry.k}</th>
+                    <td className="px-4 py-3">
+                      <Badge tone="accent">{entry.familia}</Badge>
+                    </td>
                     <td className="px-4 py-3 text-ink dark:text-parchment">{methodMeta(entry.method_a).label}</td>
                     <td className="px-4 py-3 text-ink dark:text-parchment">{methodMeta(entry.method_b).label}</td>
                     <td className="px-4 py-3 tabular-nums text-ink dark:text-parchment">
@@ -400,8 +406,12 @@ export function Results({ dark }: ResultsProps) {
           Hipótesis
         </h2>
         <p className="muted mb-4 text-xs">
-          H1 y H2 comparan los métodos principales en k ∈ {'{1, 5}'} y k ∈ {'{10, 20}'}; el método
-          demográfico solo se evalúa en k = 0 y k = 1 (H3); el híbrido se evalúa en k ≥ 1 (H4).
+          Cuatro hipótesis, una por familia de comparación. H1: el demográfico supera a la
+          popularidad con poco o ningún historial (k = 0 y k = 1). H2: SVD supera a la popularidad
+          con k ≥ 5 y mejora conforme crece k. H3: el híbrido supera a SVD al añadir la información
+          demográfica. H4: el híbrido es competitivo en todos los escenarios (alcanza o supera a su
+          mejor componente). Criterio estricto: cada hipótesis debe cumplirse en todos los k
+          evaluados.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
           {(['H1', 'H2', 'H3', 'H4'] as const).map((key) => {

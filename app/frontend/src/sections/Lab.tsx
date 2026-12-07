@@ -80,7 +80,7 @@ export function Lab({ underTheHood }: LabProps) {
       <SectionHeading
         eyebrow="Laboratorio controlado"
         title="Simular con usuarios reales"
-        description="Elegimos un usuario de MovieLens, le mostramos solo k valoraciones y comprobamos si cada método acierta entre 10 recomendaciones. Con k = 0 solo participan popularidad y demográfico (H3); el híbrido participa con k ≥ 1 (H4). Ambos usan la edad y el sexo reales del usuario simulado."
+        description="Elegimos un usuario de MovieLens, le mostramos solo k valoraciones y comprobamos si cada método acierta entre 10 recomendaciones. Con k = 0 solo participan popularidad y demográfico (H1); SVD participa con k ≥ 1 y el híbrido también (H3 y H4). Demográfico e híbrido usan la edad y el sexo reales del usuario simulado."
         headingId="laboratorio-titulo"
       />
 

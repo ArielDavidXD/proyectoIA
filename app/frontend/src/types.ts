@@ -1,6 +1,6 @@
 /** Tipos del contrato de la API FastAPI. No se calcula ninguna métrica aquí. */
 
-export type MethodKey = 'popularidad' | 'contenido' | 'knn' | 'svd' | 'hibrido' | 'demografico'
+export type MethodKey = 'popularidad' | 'demografico' | 'svd' | 'hibrido'
 
 export interface UserProfile {
   age: number
@@ -112,6 +112,8 @@ export interface MetricStat {
 }
 
 export interface WilcoxonEntry {
+  k: number
+  familia: string
   method_a: string
   method_b: string
   p_value: number
@@ -140,7 +142,6 @@ export interface ResultsResponse {
   methods: ResultMethod[]
   ndcg: Record<string, Record<string, MetricStat>>
   recall: Record<string, Record<string, MetricStat>>
-  wilcoxon: Record<string, WilcoxonEntry>
+  wilcoxon: WilcoxonEntry[]
   hypotheses: Record<string, Hypothesis>
-  fallback_rate: number | null
 }
